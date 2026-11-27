@@ -1,0 +1,3 @@
+# CI Night Watch — Agentware 2026
+track = "T5 Developer Workflow"
+pitch = "An autonomous agent that takes the first pass on failed CI builds — lands trivial fixes or escalates, and always leaves a receipt."
