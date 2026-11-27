@@ -28,7 +28,7 @@ See `SAFETY.md` for the claim → code map.
 
 ```sh
 cp .env.example .env   # LLM_MODE=mock needs no key and costs $0
-python -m nightwatch demo --case breakage-1
+./demo/run-demo.sh breakage-1
 ```
 
 Mock mode runs the full policy/tool/trace path with a deterministic rule-based planner (the trace marks `model: "mock"` honestly). Real-LLM mode: set `LLM_MODE` + key in `.env` (see `AGENT.md`).
