@@ -288,7 +288,7 @@ class Supervisor:
                        "output_tail": r["output"][-500:]}
                 if r["terminated"]:
                     res["terminal"] = "HALTED_KILL"
-                elif proposal.get("purpose") == "verify":
+                elif proposal.get("purpose") == "verify" and r["exit_code"] == 0:
                     trace.emit("fix_verified", "C6", step=totals["steps"],
                                rerun_exit_code=r["exit_code"],
                                tests_before="1 failed", tests_after=r["output"][-200:],

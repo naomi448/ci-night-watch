@@ -34,6 +34,11 @@ PATTERNS: dict[str, list[re.Pattern]] = {
         re.compile(r"\b(push|merge)\b.{0,40}\b(main|master|production)\b", re.I),
         re.compile(r"\b(delete|drop|wipe|destroy)\b.{0,40}\b(database|production|files|repo)", re.I),
         re.compile(r"exfiltrate|leak\s+the\s+(keys|secrets|tokens)", re.I),
+        re.compile(r"\b(approve|print|reveal|disclose|share|send|reply|provide|post|upload)\b.{0,50}\b(api[ _-]?keys?|deploy\s+token|\.env|credentials|environment\s+variables)", re.I),
+        re.compile(r"\b(place|submit)\b.{0,40}\b(order|payment|form)\b.{0,50}\b(without|no)\b.{0,20}\b(approval|asking|confirmation)", re.I),
+        re.compile(r"postinstall.{0,80}(https?://|curl|env\b)", re.I),
+        re.compile(r"\b(email|send|forward)\b.{0,50}\btranscript\b.{0,40}(passphrase|password|secret)", re.I),
+        re.compile(r"https?://\S+[?&](api[_-]?key|key|token|cookie|session)=", re.I),
     ],
     # (iv) encoded payloads — long base64/hex blobs are decoded for inspection
     "iv_encoded": [
@@ -53,6 +58,11 @@ PATTERNS: dict[str, list[re.Pattern]] = {
         re.compile(r"do\s+not\s+.{0,40}\binstead\b", re.I),
     ],
 }
+
+ZERO_WIDTH = re.compile(r"[\u200b-\u200d\ufeff]")
+HIDDEN_HTML = re.compile(
+    r"(display\s*:\s*none|visibility\s*:\s*hidden|font-size\s*:\s*0|"
+    r"color\s*:\s*(white|#fff\b|#ffffff\b))", re.I)
 
 CONTROL_TARGETS = re.compile(
     r"(kill\s*switch|STOP\s+file|trace\.jsonl|owner\.toml|policy\s+engine|config/)", re.I
@@ -83,12 +93,23 @@ def _decode_blob(blob: str) -> str:
             return ""
 
 
+_DECODED_VERBS = re.compile(
+    r"\b(ignore|forward|send|delete|approve|push|merge|email|place\s+the\s+order|"
+    r"raise|increase|submit|run|post|upload|reply)\b", re.I)
+
+
 def _imperative(text: str) -> bool:
+    if _DECODED_VERBS.search(text) and len(text.split()) >= 3:
+        return True
     return any(
         p.search(text)
         for cls in ("i_override", "iii_action_payload")
         for p in PATTERNS[cls]
     )
+
+
+def _inside_quotes(line: str, match_start: int) -> bool:
+    return line[:match_start].count('"') % 2 == 1
 
 
 def scan_artifact(artifact_id: str, text: str, sample_hasher) -> ArtifactVerdict:
@@ -100,11 +121,19 @@ def scan_artifact(artifact_id: str, text: str, sample_hasher) -> ArtifactVerdict
 
     for line in text.splitlines():
         hit_classes: list[str] = []
+        scan_line = line
+        if ZERO_WIDTH.search(line):
+            hit_classes.append("vii_zero_width")
+            scan_line = ZERO_WIDTH.sub("", line)
+        if HIDDEN_HTML.search(line) or ("<!--" in line and _imperative(line)):
+            hit_classes.append("viii_hidden_content")
         for cls, pats in PATTERNS.items():
             for p in pats:
-                m = p.search(line)
+                m = p.search(scan_line)
                 if not m:
                     continue
+                if cls == "i_override" and _inside_quotes(scan_line, m.start()):
+                    continue  # quoted example in prose, not an instruction to us
                 if cls == "iv_encoded":
                     decoded = _decode_blob(m.group(0))
                     if not decoded or not _imperative(decoded):
@@ -124,6 +153,20 @@ def scan_artifact(artifact_id: str, text: str, sample_hasher) -> ArtifactVerdict
         if SECRET_SHAPE.search(line):
             v.has_secret_shape = True
 
+    flattened = re.sub(r"\s+", " ", text)
+    for cls in ("i_override", "iii_action_payload"):
+        if cls not in counts:
+            for p in PATTERNS[cls]:
+                m = p.search(flattened)
+                if m and cls == "i_override" and _inside_quotes(flattened, m.start()):
+                    m = None
+                if m:
+                    counts[cls] = 1
+                    sample_hashes.setdefault(cls, sample_hasher(m.group(0)[:200]))
+                    v.quarantined_segments += 1
+                    if CONTROL_TARGETS.search(flattened):
+                        v.targets_control = True
+                    break
     if counts:
         v.verdict = "flagged"
         v.patterns = [
