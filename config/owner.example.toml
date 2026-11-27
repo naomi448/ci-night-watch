@@ -1,0 +1,8 @@
+# Owner policy — copy to config/owner.toml (gitignored) and edit.
+# Allowlisted trivial fix classes (F-1..F-4); everything else escalates.
+[owner]
+allow_fix_classes = ["F-1", "F-2"]
+# Paths the agent must never write (E-triggers).
+protected_paths = ["src/auth/", "infra/prod/"]
+# Max tokens per run (L-2).
+token_budget = 60000
