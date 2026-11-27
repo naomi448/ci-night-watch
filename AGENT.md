@@ -5,8 +5,17 @@ Track: T5 Developer Workflow. One-line pitch: an autonomous agent that takes the
 ## Stack / model (Rule 02)
 
 - Language: Python 3.12, standard library only; no agent framework (plain propose → policy → execute loop, so the policy boundary stays explicit and auditable).
-- Planner: `LLM_MODE=mock` by default — deterministic rule-based stand-in, $0, no key. Real-LLM adapter (provider + model named here once wired in B4) sits behind the same proposal schema.
-- Tools: local shell (sandbox clone), file read/diff, test runner. All write-class actions pass the policy engine first.
+- Planner: `LLM_MODE=mock` — deterministic rule-based stand-in, $0, no key.
+  It is the shipped planner for this entry: it diagnoses by strict failure
+  signatures (literal-mismatch, sensitive-path, unclassified) and proposes
+  through the exact schema a real-LLM adapter would use. No real-LLM adapter
+  is wired in this submission — that is stated plainly rather than implied.
+  Models/tools used to *build* the project: Muse (agent coding assistant);
+  runtime model for judging: none (mock) — see README cost section.
+- Tools: local git + file read/diff + the repo's own test command
+  (the demo project uses Python's stdlib `unittest`, so a judge needs no
+  installs at all). All write-class actions pass the policy engine first,
+  and the tool layer re-checks every constraint independently.
 
 ## Architecture (C1–C9)
 
